@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useHub } from '../context/HubContext'
+import { useHub } from '../context/useHub'
 import { supabase } from '../lib/supabase'
 import { getSetting, updateSetting, subscribeSettings } from '../lib/settings'
 import SportsCarousel from '../components/SportsCarousel'

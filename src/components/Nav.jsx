@@ -1,4 +1,4 @@
-import { useHub } from '../context/HubContext'
+import { useHub } from '../context/useHub'
 
 export default function Nav({ view, setView, editMode, setEditMode }) {
   const { syncState } = useHub()

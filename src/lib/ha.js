@@ -1,28 +1,54 @@
 // ─────────────────────────────────────────
 // Home Assistant API
-// Set VITE_HA_URL and VITE_HA_TOKEN in .env
-// when HA is running. Until then, mock data
-// is returned automatically.
+// The HA URL lives in Supabase settings so every screen shares it.
+// The access token is kept only on this device (localStorage), because
+// anyone who can open the site can read the shared settings table.
+// Until both are set, mock data is returned.
 // ─────────────────────────────────────────
 
-import { getSetting } from './settings'
+import { getSetting, updateSetting } from './settings'
 
-// Runtime config — loaded from Supabase settings, falls back to .env
+const TOKEN_KEY = 'ha-token'
+
 let HA_URL   = import.meta.env.VITE_HA_URL   || ''
 let HA_TOKEN = import.meta.env.VITE_HA_TOKEN || ''
 let READY    = !!(HA_URL && HA_TOKEN)
+let configPromise = null
 
-export async function loadHAConfig() {
-  try {
-    const config = await getSetting('ha')
-    if (config?.url && config?.token) {
-      HA_URL   = config.url
-      HA_TOKEN = config.token
-      READY    = true
-    }
-  } catch { /* use .env fallback */ }
+function readLocalToken() {
+  try { return localStorage.getItem(TOKEN_KEY) || '' } catch { return '' }
 }
 
+// Loads once; every API call waits for it, so nothing runs on mock data
+// just because the settings hadn't arrived yet.
+export function loadHAConfig() {
+  if (!configPromise) {
+    configPromise = (async () => {
+      try {
+        const config = await getSetting('ha')
+        const token  = readLocalToken() || config?.token || ''  // config.token: older saves
+        if (config?.url && token) {
+          HA_URL   = config.url.replace(/\/+$/, '')
+          HA_TOKEN = token
+          READY    = true
+        }
+      } catch { /* use .env fallback */ }
+    })()
+  }
+  return configPromise
+}
+
+export async function getHAConfig() {
+  const config = (await getSetting('ha')) || {}
+  return { url: config.url || '', token: readLocalToken() || config.token || '' }
+}
+
+// Saves the URL for everyone and the token on this device only. Saving also
+// clears any token an older version stored in Supabase.
+export async function saveHAConfig({ url, token }) {
+  try { localStorage.setItem(TOKEN_KEY, token || '') } catch { /* private mode */ }
+  await updateSetting('ha', { url: (url || '').replace(/\/+$/, '') })
+}
 
 // ── Mock state ──
 const MOCK_STATE = {
@@ -105,6 +131,7 @@ async function haGet(path) {
   const res = await fetch(`${HA_URL}/api/${path}`, {
     headers: { Authorization: `Bearer ${HA_TOKEN}` }
   })
+  if (!res.ok) throw new Error(`Home Assistant ${res.status} for ${path}`)
   return res.json()
 }
 
@@ -117,6 +144,7 @@ async function haPost(path, body) {
     },
     body: JSON.stringify(body),
   })
+  if (!res.ok) throw new Error(`Home Assistant ${res.status} for ${path}`)
   return res.json()
 }
 
@@ -124,9 +152,31 @@ async function haPost(path, body) {
 export function isReady() { return READY }
 
 export function getRooms()  { return MOCK_STATE.rooms }
+
+// Rooms with live on/off and brightness from HA. Devices HA doesn't know
+// are marked `missing`, which shows which entity ids need fixing on site.
+export async function getLiveRooms() {
+  await loadHAConfig()
+  if (!READY) return MOCK_STATE.rooms
+  const states = await haGet('states')
+  const byId   = new Map(states.map(s => [s.entity_id, s]))
+  const device = d => {
+    const st = byId.get(d.id)
+    if (!st) return { ...d, on: false, missing: true }
+    const b = st.attributes?.brightness
+    return {
+      ...d,
+      on:          st.state === 'on',
+      unavailable: st.state === 'unavailable',
+      brightness:  b != null ? Math.round(b / 255 * 100) : d.brightness,
+    }
+  }
+  return MOCK_STATE.rooms.map(r => ({ ...r, lights: r.lights.map(device), plugs: r.plugs.map(device) }))
+}
 export function getScenes() { return MOCK_STATE.scenes }
 
 export async function getClimate() {
+  await loadHAConfig()
   if (!READY) return MOCK_STATE.climate
   try {
     const state = await haGet('states/climate.ecobee')
@@ -140,6 +190,7 @@ export async function getClimate() {
 }
 
 export async function setClimateTemp(temp) {
+  await loadHAConfig()
   if (!READY) return
   await haPost('services/climate/set_temperature', {
     entity_id:   'climate.ecobee',
@@ -148,6 +199,7 @@ export async function setClimateTemp(temp) {
 }
 
 export async function setClimateMode(mode) {
+  await loadHAConfig()
   if (!READY) return
   await haPost('services/climate/set_hvac_mode', {
     entity_id: 'climate.ecobee',
@@ -156,6 +208,7 @@ export async function setClimateMode(mode) {
 }
 
 export async function toggleLight(entityId, on, brightness) {
+  await loadHAConfig()
   if (!READY) return
   const service = on ? 'turn_on' : 'turn_off'
   const body    = { entity_id: entityId }
@@ -164,6 +217,7 @@ export async function toggleLight(entityId, on, brightness) {
 }
 
 export async function setBrightness(entityId, brightness) {
+  await loadHAConfig()
   if (!READY) return
   await haPost('services/light/turn_on', {
     entity_id:      entityId,
@@ -172,6 +226,7 @@ export async function setBrightness(entityId, brightness) {
 }
 
 export async function togglePlug(entityId, on) {
+  await loadHAConfig()
   if (!READY) return
   await haPost(`services/switch/${on ? 'turn_on' : 'turn_off'}`, {
     entity_id: entityId,
@@ -179,6 +234,7 @@ export async function togglePlug(entityId, on) {
 }
 
 export async function triggerScene(sceneId) {
+  await loadHAConfig()
   if (!READY) return
   await haPost('services/scene/turn_on', {
     entity_id: sceneId,

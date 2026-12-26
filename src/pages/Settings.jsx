@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { getSetting, updateSetting, patchSetting } from '../lib/settings'
 import { DEFAULT_LAYOUT, isWidgetVisible } from '../lib/dashboardDefaults'
+import { getHAConfig, saveHAConfig } from '../lib/ha'
 
 const LEAGUE_LABELS = {
   nfl: 'NFL', nba: 'NBA', nhl: 'NHL', mlb: 'MLB',
@@ -191,13 +192,13 @@ function HASettings() {
   const [tested, setTested] = useState(null)
 
   useEffect(() => {
-    getSetting('ha').then(v => { if (v) setValues(v) })
+    getHAConfig().then(setValues)
   }, [])
 
   async function test() {
     setTested(null)
     try {
-      const res = await fetch(`${values.url}/api/`, {
+      const res = await fetch(`${values.url.replace(/\/+$/, '')}/api/`, {
         headers: { Authorization: `Bearer ${values.token}` }
       })
       setTested(res.ok ? 'success' : 'fail')
@@ -207,7 +208,7 @@ function HASettings() {
   }
 
   async function save() {
-    await updateSetting('ha', values)
+    await saveHAConfig(values)
     setSaved(true)
     setTimeout(() => {
       setSaved(false)
@@ -219,7 +220,10 @@ function HASettings() {
     <Section title="Home Assistant">
       <p className="settings-hint">
         Find your token in HA under Profile → Long-lived access tokens.
-        URL should be your local IP, e.g. http://192.168.1.x:8123
+        The token is saved on this device only; the URL is shared with every screen.
+        This site runs on https, so the browser will only reach an https HA address
+        (for example a Nabu Casa or other https URL), and HA must list this site
+        in cors_allowed_origins.
       </p>
       <div className="settings-row">
         <label className="settings-label">HA URL</label>

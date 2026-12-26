@@ -46,9 +46,9 @@ export default function CalendarWidget() {
     setEvents(ev)
   }
 
+  // Sign-in already loads today's events; this keeps them fresh afterwards.
   useEffect(() => {
     if (!signedIn) return
-    refresh()
     const t = setInterval(refresh, 5 * 60 * 1000)
     return () => clearInterval(t)
   }, [signedIn])
