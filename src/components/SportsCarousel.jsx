@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { fetchLeague, LEAGUES } from '../lib/sports'
+import Icon from './ui/Icon'
 
 const LEAGUE_LABELS = {
   nfl: 'NFL', nba: 'NBA', nhl: 'NHL', mlb: 'MLB',
@@ -71,23 +72,17 @@ function onTouchEnd() {
   function next() { setIndex(i => (i + 1) % cards.length) }
 
   if (loading) return (
-    <div className="sports-carousel">
-      <div className="carousel-label">Sports</div>
-      <div className="carousel-loading">Loading...</div>
-    </div>
+    <div className="empty">Loading games…</div>
   )
 
   if (!card) return (
-    <div className="sports-carousel">
-      <div className="carousel-label">Sports</div>
-      <div className="carousel-empty">No upcoming games</div>
-    </div>
+    <div className="empty">No upcoming games</div>
   )
 
   return (
     <div className="sports-carousel">
       <div className="carousel-header">
-        <span className="carousel-label">{LEAGUE_LABELS[card.league]}</span>
+        <span className="carousel-league">{LEAGUE_LABELS[card.league]}</span>
         <span className={`carousel-status ${isLive ? 'live' : ''}`}>
           {isLive && <span className="live-dot" />}
           {card.detail}
@@ -95,6 +90,7 @@ function onTouchEnd() {
       </div>
 
       <div
+        key={index}
         className="carousel-game"
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
@@ -105,7 +101,7 @@ function onTouchEnd() {
           <span className="carousel-team-name">{card.away?.name}</span>
           {(isLive || isDone) && <span className="carousel-score">{card.away?.score}</span>}
         </div>
-        <div className="carousel-vs">vs</div>
+        <div className="carousel-vs">{isLive || isDone ? '–' : 'vs'}</div>
         <div className={`carousel-team ${isDone && card.home?.winner ? 'winner' : ''}`}>
           {card.home?.logo && <img src={card.home.logo} alt="" className="carousel-logo" />}
           <span className="carousel-team-name">{card.home?.name}</span>
@@ -114,17 +110,22 @@ function onTouchEnd() {
       </div>
 
       <div className="carousel-footer">
-        <button className="carousel-nav" onClick={prev}>&#8592;</button>
+        <button className="icon-btn" onClick={prev} aria-label="Previous game"><Icon name="chevronLeft" size={18} /></button>
+        {cards.length > 10 ? (
+          <span className="carousel-count">{index + 1} of {cards.length}</span>
+        ) : (
         <div className="carousel-dots">
           {cards.map((_, i) => (
             <button
               key={i}
               className={`carousel-dot ${i === index ? 'active' : ''}`}
               onClick={() => setIndex(i)}
+              aria-label={`Game ${i + 1}`}
             />
           ))}
         </div>
-        <button className="carousel-nav" onClick={next}>&#8594;</button>
+        )}
+        <button className="icon-btn" onClick={next} aria-label="Next game"><Icon name="chevronRight" size={18} /></button>
       </div>
     </div>
   )

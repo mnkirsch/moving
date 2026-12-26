@@ -1,47 +1,55 @@
 import { useState, useEffect } from 'react'
-import { useHub } from '../context/useHub'
-import { supabase } from '../lib/supabase'
-import { getSetting, updateSetting, subscribeSettings } from '../lib/settings'
-import SportsCarousel from '../components/SportsCarousel'
-import { getClimate, getScenes, triggerScene, isReady } from '../lib/ha'
-import GridLayout from 'react-grid-layout'
+import GridLayout, { verticalCompactor } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
+import { supabase } from '../lib/supabase'
+import { getSetting, updateSetting, subscribeSettings } from '../lib/settings'
+import { getClimate, getScenes, triggerScene, isReady } from '../lib/ha'
+import { DEFAULT_LAYOUT, savedLayout, layoutSetting, isWidgetVisible, stackLayout } from '../lib/dashboardDefaults'
+import { weatherInfo, sceneIcon } from '../lib/iconMap'
+import SportsCarousel from '../components/SportsCarousel'
 import CalendarWidget from '../components/CalendarWidget'
 import StickyNote from '../components/StickyNote'
 import DoorbellWidget from '../components/DoorbellWidget'
-import { DEFAULT_LAYOUT, mergeLayout, isWidgetVisible } from '../lib/dashboardDefaults'
-
+import Widget, { Empty } from '../components/ui/Widget'
+import Icon from '../components/ui/Icon'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const ROW_HEIGHT = 40
+const GAP = 14
+const STACK_BELOW = 760   // px; narrower screens get one column
 
-function weatherLabel(code) {
-  if (code === 0)  return { label: 'Clear',         icon: '☀️' }
-  if (code <= 2)   return { label: 'Partly cloudy', icon: '⛅' }
-  if (code === 3)  return { label: 'Overcast',      icon: '☁️' }
-  if (code <= 49)  return { label: 'Foggy',         icon: '🌫️' }
-  if (code <= 59)  return { label: 'Drizzle',       icon: '🌦️' }
-  if (code <= 69)  return { label: 'Rain',          icon: '🌧️' }
-  if (code <= 79)  return { label: 'Snow',          icon: '❄️' }
-  if (code <= 82)  return { label: 'Showers',       icon: '🌧️' }
-  if (code <= 84)  return { label: 'Snow showers',  icon: '🌨️' }
-  if (code <= 99)  return { label: 'Thunderstorm',  icon: '⛈️' }
-  return { label: 'Unknown', icon: '🌡️' }
+function greeting(hour) {
+  if (hour < 5)  return 'Good night'
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  if (hour < 22) return 'Good evening'
+  return 'Good night'
 }
 
 function Clock() {
-  const [time, setTime] = useState(new Date())
+  const [now, setNow] = useState(new Date())
   useEffect(() => {
-    const t = setInterval(() => setTime(new Date()), 10000)
+    const t = setInterval(() => setNow(new Date()), 10000)
     return () => clearInterval(t)
   }, [])
-  const timeStr = time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-  const dateStr = time.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+  const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    .formatToParts(now)
+  const time   = parts.filter(p => p.type !== 'dayPeriod').map(p => p.value).join('').trim()
+  const period = parts.find(p => p.type === 'dayPeriod')?.value
+  const date   = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+
   return (
-    <div className="dash-widget dash-clock">
-      <div id="dash-time">{timeStr}</div>
-      <div id="dash-date">{dateStr}</div>
-    </div>
+    <section className="widget clock">
+      <div className="clock-time">
+        <span className="clock-digits">{time}</span>
+        {period && <span className="clock-period">{period}</span>}
+      </div>
+      <div className="clock-side">
+        <div className="clock-greeting">{greeting(now.getHours())}</div>
+        <div className="clock-date">{date}</div>
+      </div>
+    </section>
   )
 }
 
@@ -51,137 +59,91 @@ function Weather() {
   const [city, setCity]       = useState('Austin, TX')
 
   useEffect(() => {
-    async function fetch_() {
+    async function load() {
       try {
-        // Load location from settings
-        const general = await getSetting('general')
-        const lat     = general?.location?.lat  || 30.2672
-        const lon     = general?.location?.lon  || -97.7431
-        const cityName = general?.location?.city || 'Austin, TX'
-        setCity(cityName)
+        const general  = await getSetting('general')
+        const lat      = general?.location?.lat  || 30.2672
+        const lon      = general?.location?.lon  || -97.7431
+        setCity(general?.location?.city || 'Austin, TX')
 
         const url =
           'https://api.open-meteo.com/v1/forecast' +
           `?latitude=${lat}&longitude=${lon}` +
-          '&current=temperature_2m,weathercode,windspeed_10m,relativehumidity_2m,apparent_temperature' +
+          '&current=temperature_2m,weathercode,windspeed_10m,relativehumidity_2m,apparent_temperature,is_day' +
           '&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
           '&temperature_unit=fahrenheit&windspeed_unit=mph' +
           '&timezone=America%2FChicago&forecast_days=5'
 
         const res  = await fetch(url)
-        const data = await res.json()
-        setWeather(data)
+        if (!res.ok) throw new Error(`weather ${res.status}`)
+        setWeather(await res.json())
+        setError(false)
       } catch { setError(true) }
     }
-    fetch_()
-    const t = setInterval(fetch_, 10 * 60 * 1000)
+    load()
+    const t = setInterval(load, 10 * 60 * 1000)
     return () => clearInterval(t)
   }, [])
 
-  if (error)    return <div className="dash-widget"><p className="widget-error">Weather unavailable</p></div>
-  if (!weather) return <div className="dash-widget"><p className="widget-error">Loading...</p></div>
+  if (error && !weather) return <Widget icon="sun" title="Weather"><Empty>Weather unavailable</Empty></Widget>
+  if (!weather)          return <Widget icon="sun" title="Weather"><Empty>Loading…</Empty></Widget>
 
   const c   = weather.current
   const d   = weather.daily
-  const now = weatherLabel(c.weathercode)
+  const now = weatherInfo(c.weathercode, c.is_day !== 0)
 
   return (
-    <div className="dash-widget dash-weather">
-      <div className="dash-stats-title">{city}</div>
-      <div className="weather-current">
-        <div className="weather-icon">{now.icon}</div>
-        <div className="weather-temp">{Math.round(c.temperature_2m)}&deg;</div>
-        <div className="weather-meta">
-          <span className="weather-label">{now.label}</span>
-          <span className="weather-feels">Feels {Math.round(c.apparent_temperature)}&deg;</span>
-          <span className="weather-detail">{c.relativehumidity_2m}% humidity &middot; {Math.round(c.windspeed_10m)} mph</span>
+    <Widget icon="sun" title="Weather" meta={city} className="weather">
+      <div className="weather-now">
+        <Icon name={now.icon} size={56} strokeWidth={1.4} className="weather-now-icon" />
+        <div className="weather-now-temp">{Math.round(c.temperature_2m)}°</div>
+        <div className="weather-now-meta">
+          <div className="weather-now-label">{now.label}</div>
+          <div className="muted">Feels like {Math.round(c.apparent_temperature)}°</div>
+          <div className="weather-now-chips">
+            <span className="chip"><Icon name="drop" size={13} />{c.relativehumidity_2m}%</span>
+            <span className="chip"><Icon name="wind" size={13} />{Math.round(c.windspeed_10m)} mph</span>
+          </div>
         </div>
       </div>
-      <div className="weather-forecast">
+      <div className="forecast">
         {d.time.map((dateStr, i) => {
           const day = i === 0 ? 'Today' : DAY_NAMES[new Date(dateStr + 'T12:00:00').getDay()]
-          const w   = weatherLabel(d.weathercode[i])
+          const w   = weatherInfo(d.weathercode[i])
           const pop = d.precipitation_probability_max[i]
           return (
-            <div className="forecast-day" key={dateStr}>
+            <div className={`forecast-day ${i === 0 ? 'today' : ''}`} key={dateStr}>
               <span className="forecast-name">{day}</span>
-              <span className="forecast-icon">{w.icon}</span>
-              <span className="forecast-range">{Math.round(d.temperature_2m_max[i])}&deg; / {Math.round(d.temperature_2m_min[i])}&deg;</span>
-              <span className="forecast-pop">{pop > 20 ? `💧${pop}%` : ''}</span>
+              <Icon name={w.icon} size={22} strokeWidth={1.5} />
+              <span className="forecast-hi">{Math.round(d.temperature_2m_max[i])}°</span>
+              <span className="forecast-lo">{Math.round(d.temperature_2m_min[i])}°</span>
+              <span className="forecast-pop">{pop > 20 ? `${pop}%` : ''}</span>
             </div>
           )
         })}
       </div>
-    </div>
-  )
-}
-
-function Stats() {
-  const { items, purchases } = useHub()
-  const need  = items.filter(i => i.status === 'Need to Buy').length
-  const tbd   = items.filter(i => !i.status).length
-  const price = p => parseFloat(p.price) || 0
-  const spent = purchases.reduce((a, b) => a + price(b), 0)
-  // Settled purchases are already paid back, so only open ones count toward
-  // the balance (same rule as the Purchases page).
-  let marc = 0, shelby = 0
-  purchases.filter(p => !p.settlement).forEach(p => {
-    const v = price(p)
-    if      (p.who === 'Marc')   marc   += v
-    else if (p.who === 'Shelby') shelby += v
-    else                         { marc += v / 2; shelby += v / 2 }
-  })
-  const diff = Math.abs(marc - shelby)
-  const owes = marc < shelby
-    ? `Marc owes Shelby $${diff.toFixed(0)}`
-    : shelby < marc
-    ? `Shelby owes Marc $${diff.toFixed(0)}`
-    : 'All even!'
-
-  return (
-    <div className="dash-widget dash-stats-widget">
-      <div className="dash-stats-title">Move-in tracker</div>
-      <div id="dash-stats">
-        <div className="dash-stat">
-          <div className="dash-stat-num">{need}</div>
-          <div className="dash-stat-lbl">Still to buy</div>
-        </div>
-        <div className="dash-stat">
-          <div className="dash-stat-num">{tbd}</div>
-          <div className="dash-stat-lbl">TBD</div>
-        </div>
-        <div className="dash-stat">
-          <div className="dash-stat-num">${Math.round(spent).toLocaleString()}</div>
-          <div className="dash-stat-lbl">Spent so far</div>
-        </div>
-        <div className="dash-stat dash-stat-balance">
-          <div className="dash-stat-num dash-stat-balance-label">{owes}</div>
-          <div className="dash-stat-lbl">Balance</div>
-        </div>
-      </div>
-    </div>
+    </Widget>
   )
 }
 
 function QuickLinks({ setView }) {
   const links = [
-    { id: 'rooms',     label: 'Rooms' },
-    { id: 'shopping',  label: 'Shopping list' },
-    { id: 'purchases', label: 'Purchases' },
-    { id: 'sports',    label: 'Sports' },
-    { id: 'home',      label: 'Controls' },
+    { id: 'home',     label: 'Controls', icon: 'sliders' },
+    { id: 'sports',   label: 'Sports',   icon: 'trophy' },
+    { id: 'settings', label: 'Settings', icon: 'gear' },
   ]
   return (
-    <div className="dash-widget">
-      <div className="dash-links-title">Quick links</div>
-      <div className="dash-links">
+    <Widget icon="link" title="Go to">
+      <div className="link-list">
         {links.map(l => (
-          <button key={l.id} className="dash-link-btn" onClick={() => setView(l.id)}>
-            {l.label} <span>&#8594;</span>
+          <button key={l.id} className="link-row" onClick={() => setView(l.id)}>
+            <Icon name={l.icon} size={18} />
+            <span>{l.label}</span>
+            <Icon name="arrowRight" size={16} className="link-row-arrow" />
           </button>
         ))}
       </div>
-    </div>
+    </Widget>
   )
 }
 
@@ -191,13 +153,11 @@ function HomeWidget({ setView }) {
   const scenes = getScenes()
 
   useEffect(() => {
-    async function load() {
-      const data = await getClimate()
-      setClimate(data)
-    }
+    let cancelled = false
+    const load = () => getClimate().then(c => { if (!cancelled) setClimate(c) })
     load()
     const t = setInterval(load, 30000)
-    return () => clearInterval(t)
+    return () => { cancelled = true; clearInterval(t) }
   }, [])
 
   async function trigger(scene) {
@@ -207,47 +167,55 @@ function HomeWidget({ setView }) {
   }
 
   return (
-    <div className="dash-widget dash-home-widget">
-      <div className="dash-stats-title">
-        Home {!isReady() && <span style={{ opacity: 0.4 }}>(mock)</span>}
-      </div>
+    <Widget
+      icon="thermo"
+      title="Home"
+      meta={!isReady() ? 'Sample data' : null}
+      action={
+        <button className="btn btn-ghost btn-sm" onClick={() => setView('home')}>
+          All controls <Icon name="arrowRight" size={14} />
+        </button>
+      }
+      className="home-widget"
+    >
       {climate && (
-        <div className="dash-home-climate">
-          <span className="dash-home-temp">{climate.current}&deg;</span>
-          <span className="dash-home-target">Set {climate.target}&deg; &middot; {climate.mode}</span>
+        <div className="home-climate">
+          <div className="home-climate-temp">{climate.current}°</div>
+          <div className="home-climate-meta">
+            <span className="muted">Inside</span>
+            <span className={`mode-pill mode-${climate.mode}`}>
+              {climate.mode} · set {climate.target}°
+            </span>
+          </div>
         </div>
       )}
-      <div className="dash-home-scenes">
+      <div className="scene-row">
         {scenes.map(s => (
           <button
             key={s.id}
-            className={`dash-scene-btn ${active === s.id ? 'active' : ''}`}
+            className={`scene-chip ${active === s.id ? 'active' : ''}`}
             onClick={() => trigger(s)}
             title={s.label}
           >
-            {s.icon}
+            <Icon name={sceneIcon(s.id)} size={20} />
+            <span>{s.label}</span>
           </button>
         ))}
       </div>
-      <button className="dash-link-btn" style={{ marginTop: '8px' }} onClick={() => setView('home')}>
-        All controls <span>&#8594;</span>
-      </button>
-    </div>
+    </Widget>
   )
 }
 
-// ── Widget wrapper — handles edit mode visuals ──
+// Edit mode adds a drag handle and an outline to each widget.
 function WidgetCell({ editMode, children }) {
   return (
-    <div className={`dash-cell ${editMode ? 'edit' : ''}`}>
+    <div className={`cell ${editMode ? 'editing' : ''}`}>
       {editMode && (
-        <div className="drag-handle">
-          <span className="drag-dots">&#8942;&#8942;</span>
+        <div className="drag-handle" title="Drag to move">
+          <span className="drag-grip" />
         </div>
       )}
-      <div className="dash-cell-content">
-        {children}
-      </div>
+      {children}
     </div>
   )
 }
@@ -255,14 +223,14 @@ function WidgetCell({ editMode, children }) {
 export default function Dashboard({ setView, editMode }) {
   const [layout, setLayout]   = useState(DEFAULT_LAYOUT)
   const [widgets, setWidgets] = useState({})
-  const [gridWidth, setGridWidth] = useState(window.innerWidth - 32)
+  const [width, setWidth]     = useState(() => document.documentElement.clientWidth)
 
   // Load the saved layout and widget visibility, and follow changes made on
   // another screen or on the Settings page.
   useEffect(() => {
-    getSetting('dashboard_layout').then(v => { if (v?.layout) setLayout(mergeLayout(v.layout)) })
+    getSetting('dashboard_layout').then(v => setLayout(savedLayout(v)))
     getSetting('dashboard').then(v => { if (v?.widgets) setWidgets(v.widgets) })
-    const layoutSub  = subscribeSettings('dashboard_layout', v => { if (v?.layout) setLayout(mergeLayout(v.layout)) })
+    const layoutSub  = subscribeSettings('dashboard_layout', v => setLayout(savedLayout(v)))
     const widgetsSub = subscribeSettings('dashboard', v => setWidgets(v?.widgets || {}))
     return () => {
       supabase.removeChannel(layoutSub)
@@ -271,66 +239,67 @@ export default function Dashboard({ setView, editMode }) {
   }, [])
 
   useEffect(() => {
-    function handleResize() {
-      setGridWidth(window.innerWidth - 32)
-    }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    const onResize = () => setWidth(document.documentElement.clientWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [])
 
+  const stacked   = width < STACK_BELOW
+  const padding   = stacked ? 16 : 28
+  const gridWidth = Math.min(width, 1680) - padding * 2
+
   async function onLayoutChange(newLayout) {
-    if (!editMode) return
+    if (!editMode || stacked) return
     setLayout(newLayout)
-    await updateSetting('dashboard_layout', { layout: newLayout })
+    await updateSetting('dashboard_layout', layoutSetting(newLayout))
   }
 
-  const show = key => isWidgetVisible(widgets, key)
-
   const WIDGETS = {
-    clock:   <Clock />,
-    weather: <Weather />,
-    home:    <HomeWidget setView={setView} />,
-    movein:  <Stats />,
-    links:   <QuickLinks setView={setView} />,
-    sports:  <div className="dash-widget"><SportsCarousel /></div>,
+    clock:    <Clock />,
+    weather:  <Weather />,
+    home:     <HomeWidget setView={setView} />,
+    links:    <QuickLinks setView={setView} />,
+    sports:   <Widget icon="trophy" title="Sports" className="sports-widget"><SportsCarousel /></Widget>,
     calendar: <CalendarWidget />,
-    notes: <StickyNote />,
+    notes:    <StickyNote />,
     doorbell: <DoorbellWidget />,
   }
 
-  const visibleLayout = layout
-    .filter(l => show(l.i))
-    .map(l => ({ ...l, static: !editMode }))
+  const visible = layout.filter(l => isWidgetVisible(widgets, l.i) && WIDGETS[l.i])
+  const shown   = stacked
+    ? stackLayout(visible)
+    : visible.map(l => ({ ...l, static: !editMode }))
 
   return (
-    <div id="view-dashboard" className="view active">
-      {editMode && (
-        <div className="dash-edit-banner">
-          Drag and resize widgets — click Lock when done
+    <div className="dashboard" style={{ '--dash-pad': `${padding}px` }}>
+      {editMode && !stacked && (
+        <div className="edit-banner">
+          <Icon name="pencil" size={15} />
+          Drag a widget by its handle or resize it from the corner. Tap Done when you're finished.
         </div>
       )}
-      <div> 
-        <GridLayout
-          layout={visibleLayout}
-          cols={12}
-          rowHeight={40}
-          width={gridWidth}
-          onLayoutChange={onLayoutChange}
-          isDraggable={editMode}
-          isResizable={editMode}
-          draggableHandle=".drag-handle"
-          margin={[12, 12]}
-          compactType="vertical"
-        >
-          {visibleLayout.map(l => (
-            <div key={l.i}>
-              <WidgetCell editMode={editMode}>
-                {WIDGETS[l.i]}
-              </WidgetCell>
-            </div>
-          ))}
-        </GridLayout>
-      </div>
+      {editMode && stacked && (
+        <div className="edit-banner">
+          Rearranging works on a wider screen. On this one, widgets stack in order.
+        </div>
+      )}
+      <GridLayout
+        layout={shown}
+        width={gridWidth}
+        gridConfig={{ cols: stacked ? 1 : 12, rowHeight: ROW_HEIGHT, margin: [GAP, GAP], containerPadding: [0, 0] }}
+        dragConfig={{ enabled: editMode && !stacked, handle: '.drag-handle' }}
+        resizeConfig={{ enabled: editMode && !stacked, handles: ['se'] }}
+        compactor={verticalCompactor}
+        onLayoutChange={onLayoutChange}
+      >
+        {shown.map(l => (
+          <div key={l.i}>
+            <WidgetCell editMode={editMode && !stacked}>
+              {WIDGETS[l.i]}
+            </WidgetCell>
+          </div>
+        ))}
+      </GridLayout>
     </div>
   )
 }

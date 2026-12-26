@@ -3,6 +3,7 @@ import {
   initGoogle, signIn, signOut,
   isSignedIn, getTodaysEvents, formatEventTime,
 } from '../lib/googleCalendar'
+import Widget, { Empty } from './ui/Widget'
 
 export default function CalendarWidget() {
   const [events,  setEvents]  = useState([])
@@ -53,57 +54,41 @@ export default function CalendarWidget() {
     return () => clearInterval(t)
   }, [signedIn])
 
-  const today = new Date().toLocaleDateString('en-US', {
-    weekday: 'long', month: 'long', day: 'numeric'
-  })
+  const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 
   return (
-    <div className="dash-widget calendar-widget">
-      <div className="calendar-header">
-        <div>
-          <div className="dash-stats-title">Calendar</div>
-          <div className="calendar-date">{today}</div>
-        </div>
-        {signedIn && (
-          <button className="calendar-signout" onClick={handleSignOut}>
-            Sign out
-          </button>
-        )}
-      </div>
-
-      {!ready && (
-        <div className="calendar-empty">{loading ? 'Loading...' : 'Calendar unavailable'}</div>
+    <Widget
+      icon="calendar"
+      title="Today"
+      meta={today}
+      className="calendar"
+      action={signedIn && (
+        <button className="btn btn-ghost btn-sm" onClick={handleSignOut}>Sign out</button>
       )}
+    >
+      {!ready && <Empty>{loading ? 'Loading…' : 'Calendar unavailable'}</Empty>}
 
       {ready && !signedIn && (
-        <div className="calendar-signin-prompt">
-          <p>Connect Google Calendar to see today's events</p>
-          <button className="calendar-signin-btn" onClick={handleSignIn}>
-            Sign in with Google
-          </button>
+        <div className="calendar-connect">
+          <p className="muted">Connect Google Calendar to see today's plans here.</p>
+          <button className="btn btn-primary" onClick={handleSignIn}>Sign in with Google</button>
         </div>
       )}
 
-      {signedIn && loading && (
-        <div className="calendar-empty">Loading events...</div>
-      )}
+      {signedIn && loading && <Empty>Loading events…</Empty>}
 
-      {signedIn && !loading && events.length === 0 && (
-        <div className="calendar-empty">No events today</div>
-      )}
+      {signedIn && !loading && events.length === 0 && <Empty>Nothing on the calendar today</Empty>}
 
       {signedIn && !loading && events.length > 0 && (
-        <div className="calendar-events">
+        <ul className="event-list">
           {events.map(event => (
-            <div className="calendar-event" key={event.id}>
-              <div className="calendar-event-time">
-                {formatEventTime(event.start, event.allDay)}
-              </div>
-              <div className="calendar-event-title">{event.title}</div>
-            </div>
+            <li className="event" key={event.id}>
+              <span className="event-time">{formatEventTime(event.start, event.allDay)}</span>
+              <span className="event-title">{event.title}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </Widget>
   )
 }

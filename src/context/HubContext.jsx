@@ -1,57 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { HubContext } from './useHub'
 
+// Keeps one realtime connection open for the whole app. Its status drives
+// the Live dot in the nav, and new sticky notes raise the banner.
 export function HubProvider({ children }) {
-  const [items, setItems] = useState([])
-  const [purchases, setPurchases] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [syncState, setSyncState] = useState('connecting')
+  const [syncState, setSyncState]       = useState('connecting')
+  const [notification, setNotification] = useState(null)
 
-  function fetchAll() {
-    return Promise.all([
-      supabase.from('items').select('*, item_options(*)').order('id'),
-      supabase.from('purchases').select('*').order('created_at'),
-    ]).then(([{ data: itemData, error: iErr }, { data: purchaseData, error: pErr }]) => {
-      if (iErr) throw iErr
-      if (pErr) throw pErr
-      setItems(itemData)
-      setPurchases(purchaseData)
-      setSyncState('live')
-    }).catch(e => {
-      setSyncState('error')
-      console.error(e)
-    }).finally(() => {
-      setLoading(false)
-    })
-  }
-
-  function subscribeRealtime() {
-    const channel = supabase.channel('househub')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, async () => {
-        const { data } = await supabase.from('items').select('*, item_options(*)').order('id')
-        if (data) setItems(data)
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'item_options' }, async () => {
-        const { data } = await supabase.from('items').select('*, item_options(*)').order('id')
-        if (data) setItems(data)
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases' }, async () => {
-        const { data } = await supabase.from('purchases').select('*').order('created_at')
-        if (data) setPurchases(data)
-      })
-      .subscribe()
-    return () => supabase.removeChannel(channel)
-  }
+  const clearNotification = useCallback(() => setNotification(null), [])
 
   useEffect(() => {
-    fetchAll()
-    const unsub = subscribeRealtime()
-    return () => unsub()
+    const channel = supabase
+      .channel('hub')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notes' }, payload => {
+        setNotification(payload.new)
+      })
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') setSyncState('live')
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setSyncState('error')
+        else if (status === 'CLOSED') setSyncState('connecting')
+      })
+    return () => { supabase.removeChannel(channel) }
   }, [])
 
   return (
-    <HubContext.Provider value={{ items, setItems, purchases, setPurchases, loading, syncState, setSyncState }}>
+    <HubContext.Provider value={{ syncState, notification, clearNotification }}>
       {children}
     </HubContext.Provider>
   )

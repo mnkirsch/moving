@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { getSetting } from '../lib/settings'
+import Widget, { Empty } from './ui/Widget'
+import Icon from './ui/Icon'
 
 export default function StickyNote() {
   const [notes,   setNotes]   = useState([])
@@ -69,43 +71,44 @@ export default function StickyNote() {
   }
 
   return (
-    <div className="dash-widget sticky-note-widget">
-      <div className="dash-stats-title">Notes</div>
-
-      <div className="sticky-notes-list">
-        {loading && <div className="sticky-empty">Loading...</div>}
-        {!loading && notes.length === 0 && (
-          <div className="sticky-empty">No notes yet</div>
-        )}
+    <Widget icon="note" title="Notes" className="notes">
+      <div className="note-list">
+        {loading && <Empty>Loading…</Empty>}
+        {!loading && notes.length === 0 && <Empty>No notes yet. Leave one below.</Empty>}
         {notes.map(note => (
-          <div key={note.id} className="sticky-note">
-            <div className="sticky-note-message">{note.message}</div>
-            <div className="sticky-note-meta">
-              <span className="sticky-note-author">{note.author}</span>
-              <span className="sticky-note-time">{formatTime(note.created_at)}</span>
-              <button className="sticky-delete" onClick={() => deleteNote(note.id)}>×</button>
+          <div key={note.id} className={`note-item author-${names.indexOf(note.author) === 1 ? 'b' : 'a'}`}>
+            <div className="note-message">{note.message}</div>
+            <div className="note-meta">
+              <span className="note-author">{note.author}</span>
+              <span>{formatTime(note.created_at)}</span>
+              <button className="icon-btn note-delete" onClick={() => deleteNote(note.id)} aria-label="Delete note">
+                <Icon name="close" size={13} />
+              </button>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="sticky-input-row">
+      <div className="note-compose">
         <select
-          className="sticky-author-select"
+          className="note-author-select"
           value={author}
           onChange={e => setAuthor(e.target.value)}
+          aria-label="Note from"
         >
           {names.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
         <input
-          className="sticky-input"
-          placeholder="Leave a note..."
+          className="input note-input"
+          placeholder="Leave a note…"
           value={message}
           onChange={e => setMessage(e.target.value)}
           onKeyDown={handleKeyDown}
         />
-        <button className="sticky-send" onClick={sendNote}>→</button>
+        <button className="btn btn-primary btn-icon" onClick={sendNote} aria-label="Send note">
+          <Icon name="send" size={16} />
+        </button>
       </div>
-    </div>
+    </Widget>
   )
 }

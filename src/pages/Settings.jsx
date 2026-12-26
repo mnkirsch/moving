@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { getSetting, updateSetting, patchSetting } from '../lib/settings'
-import { DEFAULT_LAYOUT, isWidgetVisible } from '../lib/dashboardDefaults'
+import { DEFAULT_LAYOUT, isWidgetVisible, layoutSetting } from '../lib/dashboardDefaults'
 import { getHAConfig, saveHAConfig } from '../lib/ha'
 
 const LEAGUE_LABELS = {
@@ -14,7 +14,6 @@ const WIDGET_LABELS = {
   clock:   'Clock & date',
   weather: 'Weather',
   sports:  'Sports carousel',
-  movein:  'Move-in tracker',
   home:    'Home controls',
   links:   'Quick links',
   calendar: 'Calendar',
@@ -23,12 +22,15 @@ const WIDGET_LABELS = {
 }
 
 // ── Section wrapper ──
-function Section({ title, children }) {
+function Section({ title, hint, children }) {
   return (
-    <div className="settings-section">
-      <h3 className="settings-section-title">{title}</h3>
+    <section className="widget settings-section">
+      <header className="settings-section-head">
+        <h2 className="settings-section-title">{title}</h2>
+        {hint && <p className="settings-hint">{hint}</p>}
+      </header>
       {children}
-    </div>
+    </section>
   )
 }
 
@@ -48,7 +50,7 @@ function GeneralSettings() {
   }
 
   return (
-    <Section title="General">
+    <Section title="General" hint="Names for notes, and the location used for weather.">
       <div className="settings-row">
         <label className="settings-label">Person 1 name</label>
         <input
@@ -91,8 +93,8 @@ function GeneralSettings() {
           onChange={e => setValues(v => ({ ...v, location: { ...v.location, lon: parseFloat(e.target.value) } }))}
         />
       </div>
-      <button className={`settings-save ${saved ? 'saved' : ''}`} onClick={save}>
-        {saved ? 'Saved!' : 'Save'}
+      <button className={`btn btn-primary ${saved ? 'saved' : ''}`} onClick={save}>
+        {saved ? 'Saved' : 'Save'}
       </button>
     </Section>
   )
@@ -117,13 +119,13 @@ function DashboardSettings() {
   }
 
   async function resetLayout() {
-    await updateSetting('dashboard_layout', { layout: DEFAULT_LAYOUT })
+    await updateSetting('dashboard_layout', layoutSetting(DEFAULT_LAYOUT))
     setReset(true)
     setTimeout(() => setReset(false), 2000)
   }
 
   return (
-    <Section title="Dashboard widgets">
+    <Section title="Dashboard widgets" hint="Choose what shows on the Home screen. Changes apply to every screen right away.">
       {Object.entries(WIDGET_LABELS).map(([key, label]) => (
         <div className="settings-row" key={key}>
           <label className="settings-label">{label}</label>
@@ -135,10 +137,10 @@ function DashboardSettings() {
           </button>
         </div>
       ))}
-      {saved && <div className="settings-saved-inline">Saved!</div>}
-      <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
-        <button className={`settings-save ${reset ? 'saved' : ''}`} onClick={resetLayout} style={{ background: 'transparent', color: 'var(--ink-light)', border: '1px solid var(--border)' }}>
-          {reset ? 'Reset!' : 'Reset dashboard layout'}
+      {saved && <div className="settings-saved-inline">Saved</div>}
+      <div className="settings-footer">
+        <button className="btn btn-ghost" onClick={resetLayout}>
+          {reset ? 'Layout reset' : 'Reset dashboard layout'}
         </button>
       </div>
     </Section>
@@ -165,8 +167,7 @@ function SportsSettings() {
   }
 
   return (
-    <Section title="Sports teams">
-      <p className="settings-hint">Comma-separated team names per league.</p>
+    <Section title="Sports teams" hint="Comma-separated team names for each league. Leave one empty to show every game.">
       {Object.entries(LEAGUE_LABELS).map(([key, label]) => (
         <div className="settings-row" key={key}>
           <label className="settings-label">{label}</label>
@@ -178,8 +179,8 @@ function SportsSettings() {
           />
         </div>
       ))}
-      <button className={`settings-save ${saved ? 'saved' : ''}`} onClick={save}>
-        {saved ? 'Saved!' : 'Save teams'}
+      <button className={`btn btn-primary ${saved ? 'saved' : ''}`} onClick={save}>
+        {saved ? 'Saved' : 'Save teams'}
       </button>
     </Section>
   )
@@ -245,13 +246,13 @@ function HASettings() {
         />
       </div>
       <div className="settings-actions">
-        <button className="settings-test" onClick={test}>Test connection</button>
-        <button className={`settings-save ${saved ? 'saved' : ''}`} onClick={save}>
-          {saved ? 'Saved!' : 'Save'}
+        <button className="btn btn-ghost" onClick={test}>Test connection</button>
+        <button className={`btn btn-primary ${saved ? 'saved' : ''}`} onClick={save}>
+          {saved ? 'Saved' : 'Save'}
         </button>
       </div>
       {tested === 'success' && <div className="settings-status success">Connected successfully</div>}
-      {tested === 'fail'    && <div className="settings-status fail">Connection failed — check URL and token</div>}
+      {tested === 'fail'    && <div className="settings-status fail">Couldn't connect. Check the URL and token.</div>}
     </Section>
   )
 }
@@ -259,10 +260,13 @@ function HASettings() {
 // ── Main page ──
 export default function Settings() {
   return (
-    <div className="settings-page">
-      <div className="settings-header">
-        <h2>Settings</h2>
-      </div>
+    <div className="page-wrap">
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-sub">Saved for every screen in the house, except the Home Assistant token.</p>
+        </div>
+      </header>
       <div className="settings-grid">
         <GeneralSettings />
         <DashboardSettings />
