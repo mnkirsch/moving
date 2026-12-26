@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useHub } from '../context/HubContext'
+import { supabase } from '../lib/supabase'
 import { getSetting, updateSetting, subscribeSettings } from '../lib/settings'
 import SportsCarousel from '../components/SportsCarousel'
 import { getClimate, getScenes, triggerScene, isReady } from '../lib/ha'
@@ -9,18 +10,7 @@ import 'react-resizable/css/styles.css'
 import CalendarWidget from '../components/CalendarWidget'
 import StickyNote from '../components/StickyNote'
 import DoorbellWidget from '../components/DoorbellWidget'
-
-const DEFAULT_LAYOUT = [
-  { i: 'clock',   x: 0, y: 0,  w: 12, h: 2 },
-  { i: 'weather', x: 0, y: 4,  w: 6,  h: 4 },
-  { i: 'home',    x: 6, y: 4,  w: 6,  h: 4 },
-  { i: 'movein',  x: 0, y: 10, w: 6,  h: 4 },
-  { i: 'links',   x: 6, y: 10, w: 6,  h: 4 },
-  { i: 'sports',  x: 0, y: 16, w: 12, h: 4 },
-  { i: 'calendar', x: 0, y: 22, w: 6, h: 4 },
-  { i: 'notes', x: 6, y: 22, w: 6, h: 4 },
-  { i: 'doorbell', x: 6, y: 28, w: 6, h: 4 },
-]
+import { DEFAULT_LAYOUT, mergeLayout, isWidgetVisible } from '../lib/dashboardDefaults'
 
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -130,10 +120,13 @@ function Stats() {
   const { items, purchases } = useHub()
   const need  = items.filter(i => i.status === 'Need to Buy').length
   const tbd   = items.filter(i => !i.status).length
-  const spent = purchases.reduce((a, b) => a + parseFloat(b.price), 0)
+  const price = p => parseFloat(p.price) || 0
+  const spent = purchases.reduce((a, b) => a + price(b), 0)
+  // Settled purchases are already paid back, so only open ones count toward
+  // the balance (same rule as the Purchases page).
   let marc = 0, shelby = 0
-  purchases.forEach(p => {
-    const v = parseFloat(p.price)
+  purchases.filter(p => !p.settlement).forEach(p => {
+    const v = price(p)
     if      (p.who === 'Marc')   marc   += v
     else if (p.who === 'Shelby') shelby += v
     else                         { marc += v / 2; shelby += v / 2 }
@@ -261,28 +254,29 @@ function WidgetCell({ editMode, children }) {
 
 export default function Dashboard({ setView, editMode }) {
   const [layout, setLayout]   = useState(DEFAULT_LAYOUT)
-  const [widgets, setWidgets] = useState({
-    clock:   { visible: true },
-    weather: { visible: true },
-    sports:  { visible: true },
-    movein:  { visible: true },
-    home:    { visible: true },
-    links:   { visible: true },
-    calendar: { visible: true },
-    notes: { visible: true },
-    doorbell: { visible: true },
-  })
-  const containerRef          = useRef(null)
+  const [widgets, setWidgets] = useState({})
   const [gridWidth, setGridWidth] = useState(window.innerWidth - 32)
 
+  // Load the saved layout and widget visibility, and follow changes made on
+  // another screen or on the Settings page.
+  useEffect(() => {
+    getSetting('dashboard_layout').then(v => { if (v?.layout) setLayout(mergeLayout(v.layout)) })
+    getSetting('dashboard').then(v => { if (v?.widgets) setWidgets(v.widgets) })
+    const layoutSub  = subscribeSettings('dashboard_layout', v => { if (v?.layout) setLayout(mergeLayout(v.layout)) })
+    const widgetsSub = subscribeSettings('dashboard', v => setWidgets(v?.widgets || {}))
+    return () => {
+      supabase.removeChannel(layoutSub)
+      supabase.removeChannel(widgetsSub)
+    }
+  }, [])
 
- useEffect(() => {
-  function handleResize() {
-    setGridWidth(window.innerWidth - 32)
-  }
-  window.addEventListener('resize', handleResize)
-  return () => window.removeEventListener('resize', handleResize)
-}, [])
+  useEffect(() => {
+    function handleResize() {
+      setGridWidth(window.innerWidth - 32)
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   async function onLayoutChange(newLayout) {
     if (!editMode) return
@@ -290,7 +284,7 @@ export default function Dashboard({ setView, editMode }) {
     await updateSetting('dashboard_layout', { layout: newLayout })
   }
 
-  const show = key => widgets[key]?.visible !== false
+  const show = key => isWidgetVisible(widgets, key)
 
   const WIDGETS = {
     clock:   <Clock />,

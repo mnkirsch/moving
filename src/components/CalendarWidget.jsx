@@ -11,8 +11,8 @@ export default function CalendarWidget() {
   const [ready,    setReady]    = useState(false)
 
   useEffect(() => {
-    initGoogle().then(() => {
-      setReady(true)
+    initGoogle().then(ok => {
+      setReady(ok)
       setLoading(false)
     })
   }, [])
@@ -23,7 +23,7 @@ export default function CalendarWidget() {
     if (ok) {
       setSignedIn(true)
       const ev = await getTodaysEvents()
-      setEvents(ev)
+      setEvents(ev || [])
     }
     setLoading(false)
   }
@@ -37,6 +37,12 @@ export default function CalendarWidget() {
   async function refresh() {
     if (!isSignedIn()) return
     const ev = await getTodaysEvents()
+    if (ev === null) {
+      // Token expired: show the sign-in button again instead of "No events today".
+      setSignedIn(false)
+      setEvents([])
+      return
+    }
     setEvents(ev)
   }
 
@@ -66,7 +72,7 @@ export default function CalendarWidget() {
       </div>
 
       {!ready && (
-        <div className="calendar-empty">Loading...</div>
+        <div className="calendar-empty">{loading ? 'Loading...' : 'Calendar unavailable'}</div>
       )}
 
       {ready && !signedIn && (

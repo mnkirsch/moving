@@ -6,12 +6,16 @@ export default function StickyNote() {
   const [notes,   setNotes]   = useState([])
   const [message, setMessage] = useState('')
   const [author,  setAuthor]  = useState('Marc')
+  const [names,   setNames]   = useState(['Marc', 'Shelby'])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     // Load author name from settings
     getSetting('general').then(v => {
-      if (v?.names?.person1) setAuthor(v.names.person1)
+      const p1 = v?.names?.person1
+      const p2 = v?.names?.person2
+      if (p1 || p2) setNames([p1 || 'Marc', p2 || 'Shelby'])
+      if (p1) setAuthor(p1)
     })
 
     // Load recent notes
@@ -91,8 +95,7 @@ export default function StickyNote() {
           value={author}
           onChange={e => setAuthor(e.target.value)}
         >
-          <option value="Marc">Marc</option>
-          <option value="Shelby">Shelby</option>
+          {names.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
         <input
           className="sticky-input"

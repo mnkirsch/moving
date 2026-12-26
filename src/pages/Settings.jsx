@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { getSetting, updateSetting, patchSetting } from '../lib/settings'
+import { DEFAULT_LAYOUT, isWidgetVisible } from '../lib/dashboardDefaults'
 
 const LEAGUE_LABELS = {
   nfl: 'NFL', nba: 'NBA', nhl: 'NHL', mlb: 'MLB',
@@ -107,7 +108,7 @@ function DashboardSettings() {
   }, [])
 
   async function toggle(key) {
-    const next = { ...widgets, [key]: { ...widgets[key], visible: !widgets[key]?.visible } }
+    const next = { ...widgets, [key]: { ...widgets[key], visible: !isWidgetVisible(widgets, key) } }
     setWidgets(next)
     await updateSetting('dashboard', { widgets: next })
     setSaved(true)
@@ -115,18 +116,7 @@ function DashboardSettings() {
   }
 
   async function resetLayout() {
-    const defaultLayout = {
-      layout: [
-        { i: 'clock',    x: 0, y: 0,  w: 12, h: 4 },
-        { i: 'weather',  x: 0, y: 4,  w: 6,  h: 6 },
-        { i: 'home',     x: 6, y: 4,  w: 6,  h: 6 },
-        { i: 'movein',   x: 0, y: 10, w: 6,  h: 6 },
-        { i: 'links',    x: 6, y: 10, w: 6,  h: 6 },
-        { i: 'sports',   x: 0, y: 16, w: 12, h: 6 },
-        { i: 'calendar', x: 0, y: 22, w: 6,  h: 6 },
-      ]
-    }
-    await updateSetting('dashboard_layout', defaultLayout)
+    await updateSetting('dashboard_layout', { layout: DEFAULT_LAYOUT })
     setReset(true)
     setTimeout(() => setReset(false), 2000)
   }
@@ -137,7 +127,7 @@ function DashboardSettings() {
         <div className="settings-row" key={key}>
           <label className="settings-label">{label}</label>
           <button
-            className={`settings-toggle ${widgets[key]?.visible ? 'on' : ''}`}
+            className={`settings-toggle ${isWidgetVisible(widgets, key) ? 'on' : ''}`}
             onClick={() => toggle(key)}
           >
             <span className="settings-toggle-thumb" />
@@ -203,12 +193,6 @@ function HASettings() {
   useEffect(() => {
     getSetting('ha').then(v => { if (v) setValues(v) })
   }, [])
-
-  async function save() {
-    await updateSetting('ha', values)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
-  }
 
   async function test() {
     setTested(null)

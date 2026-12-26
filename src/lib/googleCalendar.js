@@ -1,3 +1,4 @@
+/* global google */
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const SCOPES     = 'https://www.googleapis.com/auth/calendar.readonly'
 
@@ -8,8 +9,18 @@ export function isSignedIn() {
   return !!accessToken
 }
 
+// Load Google's sign-in script once, even if the widget mounts twice
+// (React StrictMode does that in dev). Resolves false if it can't load.
+let initPromise = null
+
 export function initGoogle() {
-  return new Promise(resolve => {
+  if (initPromise) return initPromise
+  initPromise = new Promise(resolve => {
+    if (!CLIENT_ID) {
+      console.warn('VITE_GOOGLE_CLIENT_ID is not set; calendar sign-in is disabled')
+      resolve(false)
+      return
+    }
     const script = document.createElement('script')
     script.src   = 'https://accounts.google.com/gsi/client'
     script.onload = () => {
@@ -22,14 +33,20 @@ export function initGoogle() {
           }
         },
       })
-      resolve()
+      resolve(true)
+    }
+    script.onerror = () => {
+      initPromise = null
+      resolve(false)
     }
     document.head.appendChild(script)
   })
+  return initPromise
 }
 
 export function signIn() {
   return new Promise(resolve => {
+    if (!tokenClient) { resolve(false); return }
     tokenClient.callback = response => {
       if (response.access_token) {
         accessToken = response.access_token
@@ -68,6 +85,11 @@ export async function getTodaysEvents() {
       `&maxResults=10`,
       { headers: { Authorization: `Bearer ${accessToken}` } }
     )
+    if (res.status === 401) {
+      // Google tokens last about an hour; after that, ask to sign in again.
+      accessToken = null
+      return null
+    }
     const data = await res.json()
     return (data.items || []).map(event => ({
       id:      event.id,
