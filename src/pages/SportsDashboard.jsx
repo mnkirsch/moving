@@ -65,16 +65,17 @@ function GameRow({ game }) {
 function SportWidget({ leagueKey, onHide }) {
   const [result, setResult] = useState({ games: [], status: 'loading' })
 
-  const load = useCallback(async () => {
-    const data = await fetchLeague(leagueKey)
-    setResult(data)
+  const load = useCallback(() => {
+    return fetchLeague(leagueKey).then(setResult)
   }, [leagueKey])
 
   useEffect(() => {
-    load()
-    const t = setInterval(load, 5 * 60 * 1000)
-    return () => clearInterval(t)
-  }, [load])
+    let cancelled = false
+    const run = () => fetchLeague(leagueKey).then(data => { if (!cancelled) setResult(data) })
+    run()
+    const t = setInterval(run, 5 * 60 * 1000)
+    return () => { cancelled = true; clearInterval(t) }
+  }, [leagueKey])
 
   const { games, status } = result
 

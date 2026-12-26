@@ -21,11 +21,16 @@ export default function App() {
 
   useEffect(() => {
     document.body.classList.toggle('dash-mode', view === 'dashboard')
-    if (view !== 'dashboard') setEditMode(false)
   }, [view])
 
+  // Leaving the dashboard locks it again.
+  function goTo(next) {
+    setView(next)
+    if (next !== 'dashboard') setEditMode(false)
+  }
+
   const pages = {
-    dashboard: <Dashboard setView={setView} editMode={editMode} setEditMode={setEditMode} />,
+    dashboard: <Dashboard setView={goTo} editMode={editMode} setEditMode={setEditMode} />,
     rooms:     <Rooms />,
     shopping:  <Shopping />,
     purchases: <Purchases />,
@@ -53,7 +58,7 @@ export default function App() {
 
   return (
   <>
-    <Nav view={view} setView={setView} editMode={editMode} setEditMode={setEditMode} />
+    <Nav view={view} setView={goTo} editMode={editMode} setEditMode={setEditMode} />
     {notification && (
       <div className="note-notification" onClick={() => setNotification(null)}>
         <span className="note-notification-author">{notification.author}</span>

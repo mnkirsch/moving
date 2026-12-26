@@ -1,4 +1,4 @@
-import { useHub } from '../context/HubContext'
+import { useHub } from '../context/useHub'
 
 export default function Shopping() {
   const { items, loading } = useHub()

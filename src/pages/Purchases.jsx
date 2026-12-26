@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useHub } from '../context/HubContext'
+import { useHub } from '../context/useHub'
 import { supabase } from '../lib/supabase'
 
 export default function Purchases() {

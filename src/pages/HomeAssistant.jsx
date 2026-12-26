@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import {
-  isReady, getRooms, getScenes, getClimate,
+  isReady, getRooms, getLiveRooms, getScenes, getClimate,
   setClimateTemp, setClimateMode,
   toggleLight, setBrightness, togglePlug,
   triggerScene,
@@ -107,7 +107,10 @@ function LightControl({ light, onToggle, onBrightness }) {
   return (
     <div className={`ha-device ${light.on ? 'on' : ''}`}>
       <div className="ha-device-row">
-        <span className="ha-device-label">{light.label}</span>
+        <span className="ha-device-label">
+          {light.label}
+          {light.missing && <span className="ha-mock-badge" title={light.id}> not in HA</span>}
+        </span>
         <button
           className={`ha-toggle ${light.on ? 'on' : ''}`}
           onClick={() => onToggle(light.id, !light.on, light.brightness)}
@@ -134,7 +137,10 @@ function PlugControl({ plug, onToggle }) {
   return (
     <div className={`ha-device ${plug.on ? 'on' : ''}`}>
       <div className="ha-device-row">
-        <span className="ha-device-label">{plug.label}</span>
+        <span className="ha-device-label">
+          {plug.label}
+          {plug.missing && <span className="ha-mock-badge" title={plug.id}> not in HA</span>}
+        </span>
         <button
           className={`ha-toggle ${plug.on ? 'on' : ''}`}
           onClick={() => onToggle(plug.id, !plug.on)}
@@ -151,7 +157,6 @@ function RoomCard({ room }) {
   const [lights, setLights] = useState(room.lights)
   const [plugs,  setPlugs]  = useState(room.plugs)
 
-  const allOn    = lights.every(l => l.on)
   const anyOn    = lights.some(l => l.on)
 
   async function handleToggleLight(id, on, brightness) {
@@ -219,15 +224,34 @@ function RoomCard({ room }) {
 
 // ── Main page ──
 export default function HomeAssistant() {
-  const rooms = getRooms()
+  const [rooms, setRooms]     = useState(getRooms())
+  const [version, setVersion] = useState(0)
+  const [status, setStatus]   = useState('loading')
+
+  // Read live device states from HA every 30 seconds. Bumping `version`
+  // remounts the room cards so they show HA's state, not stale local toggles.
+  useEffect(() => {
+    let cancelled = false
+    const run = () => getLiveRooms()
+      .then(r => { if (cancelled) return; setRooms(r); setVersion(v => v + 1); setStatus(isReady() ? 'live' : 'mock') })
+      .catch(e => { if (!cancelled) { console.error(e); setStatus('error') } })
+    run()
+    const t = setInterval(run, 30000)
+    return () => { cancelled = true; clearInterval(t) }
+  }, [])
 
   return (
     <div className="ha-page">
       <div className="ha-page-header">
         <h2>Home</h2>
-        {!isReady() && (
+        {status === 'mock' && (
           <div className="ha-offline-banner">
-            Running on mock data — add HA credentials to .env to go live
+            Running on sample data. Add your Home Assistant URL and token in Settings to go live.
+          </div>
+        )}
+        {status === 'error' && (
+          <div className="ha-offline-banner">
+            Can't reach Home Assistant. Check the URL and token in Settings.
           </div>
         )}
       </div>
@@ -239,7 +263,7 @@ export default function HomeAssistant() {
 
       <div className="ha-rooms-grid">
         {rooms.map(room => (
-          <RoomCard key={room.id} room={room} />
+          <RoomCard key={`${room.id}-${version}`} room={room} />
         ))}
       </div>
     </div>
