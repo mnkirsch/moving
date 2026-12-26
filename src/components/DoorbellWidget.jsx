@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import Widget from './ui/Widget'
+import Icon from './ui/Icon'
 
 // Mock data — replace with real Ring/HA calls when hardware is installed
 const MOCK = {
@@ -31,60 +33,43 @@ export default function DoorbellWidget() {
   }
 
   return (
-    <div className="dash-widget doorbell-widget">
-      <div className="doorbell-header">
-        <div className="dash-stats-title">Front door</div>
-        <div className={`doorbell-status ${MOCK.status}`}>
-          <span className="doorbell-status-dot" />
-          {MOCK.status}
-        </div>
-      </div>
-
-      {/* Mock camera placeholder */}
-      <div className="doorbell-camera">
+    <Widget
+      icon="bell"
+      title="Front door"
+      className="doorbell"
+      action={
+        <span className={`status-pill ${MOCK.status}`}>
+          <span className="status-dot" />{MOCK.status}
+        </span>
+      }
+    >
+      <div className={`doorbell-view ${alert || ''}`}>
         {alert === 'ring' && (
-          <div className="doorbell-alert ring">
-            🔔 Someone at the door
-          </div>
+          <div className="doorbell-alert"><Icon name="bell" size={22} /> Someone's at the door</div>
         )}
         {alert === 'motion' && (
-          <div className="doorbell-alert motion">
-            👤 Motion detected
-          </div>
+          <div className="doorbell-alert"><Icon name="motion" size={22} /> Motion detected</div>
         )}
         {!alert && (
           <div className="doorbell-placeholder">
-            <span className="doorbell-cam-icon">📷</span>
-            <span className="doorbell-cam-label">Live view</span>
-            <span className="doorbell-cam-sub">Connect Ring to enable</span>
+            <Icon name="camera" size={28} strokeWidth={1.5} />
+            <span>Live view</span>
+            <span className="muted small">Connect Ring to turn this on</span>
           </div>
         )}
       </div>
 
-      {/* Last events */}
-      <div className="doorbell-events">
-        <div className="doorbell-event">
-          <span className="doorbell-event-icon">🔔</span>
-          <span className="doorbell-event-label">Last ring</span>
-          <span className="doorbell-event-time">{timeAgo(MOCK.lastRing)}</span>
-        </div>
-        <div className="doorbell-event">
-          <span className="doorbell-event-icon">👤</span>
-          <span className="doorbell-event-label">Last motion</span>
-          <span className="doorbell-event-time">{timeAgo(MOCK.lastMotion)}</span>
-        </div>
-        <div className="doorbell-event">
-          <span className="doorbell-event-icon">🔋</span>
-          <span className="doorbell-event-label">Battery</span>
-          <span className="doorbell-event-time">{MOCK.batteryLevel}%</span>
-        </div>
+      <div className="doorbell-stats">
+        <div className="mini-stat"><Icon name="bell" size={15} /><span className="muted">Ring</span><strong>{timeAgo(MOCK.lastRing)}</strong></div>
+        <div className="mini-stat"><Icon name="motion" size={15} /><span className="muted">Motion</span><strong>{timeAgo(MOCK.lastMotion)}</strong></div>
+        <div className="mini-stat"><Icon name="battery" size={15} /><span className="muted">Battery</span><strong>{MOCK.batteryLevel}%</strong></div>
       </div>
 
       {/* Test buttons — remove when real Ring is connected */}
-      <div className="doorbell-test-row">
-        <button className="doorbell-test-btn" onClick={simulateRing}>Test ring</button>
-        <button className="doorbell-test-btn" onClick={simulateMotion}>Test motion</button>
+      <div className="doorbell-tests">
+        <button className="btn btn-ghost btn-sm" onClick={simulateRing}>Test ring</button>
+        <button className="btn btn-ghost btn-sm" onClick={simulateMotion}>Test motion</button>
       </div>
-    </div>
+    </Widget>
   )
 }

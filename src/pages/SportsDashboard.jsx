@@ -1,22 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
-import GridLayout from 'react-grid-layout'
-import 'react-grid-layout/css/styles.css'
-import 'react-resizable/css/styles.css'
 import { fetchLeague } from '../lib/sports'
-
-const DEFAULT_LAYOUT = [
-  { i: 'nfl',     x: 0, y: 0,  w: 3, h: 3 },
-  { i: 'nba',     x: 3, y: 0,  w: 3, h: 3 },
-  { i: 'nhl',     x: 6, y: 0,  w: 3, h: 3 },
-  { i: 'mlb',     x: 9, y: 0,  w: 3, h: 3 },
-  { i: 'epl',     x: 0, y: 7,  w: 3, h: 3 },
-  { i: 'league2', x: 3, y: 7,  w: 3, h: 3 },
-  { i: 'f1',      x: 6, y: 7,  w: 3, h: 3 },
-  { i: 'cfb',     x: 9, y: 7,  w: 3, h: 3 },
-  { i: 'cbb',     x: 0, y: 14, w: 3, h: 3 },
-  { i: 'wcbb',    x: 3, y: 14, w: 3, h: 3 },
-  { i: 'cbase',   x: 6, y: 14, w: 3, h: 3 },
-]
+import Icon from '../components/ui/Icon'
 
 const LEAGUE_LABELS = {
   nfl:     'NFL',
@@ -80,10 +64,10 @@ function SportWidget({ leagueKey, onHide }) {
   const { games, status } = result
 
   function bodyContent() {
-    if (status === 'loading') return <div className="sport-loading">Loading...</div>
-    if (status === 'error')   return <div className="sport-empty">Unavailable</div>
-    if (status === 'none')    return <div className="sport-empty">Off-season</div>
-    if (games.length === 0)   return <div className="sport-empty">No games today</div>
+    if (status === 'loading') return <div className="empty">Loading…</div>
+    if (status === 'error')   return <div className="empty">Unavailable right now</div>
+    if (status === 'none')    return <div className="empty">Off-season</div>
+    if (games.length === 0)   return <div className="empty">No games today</div>
     return (
       <>
         {status === 'upcoming' && (
@@ -95,95 +79,62 @@ function SportWidget({ leagueKey, onHide }) {
   }
 
   return (
-    <div className="sport-widget">
-      <div className="sport-widget-header">
-        <span className="sport-widget-label">{LEAGUE_LABELS[leagueKey]}</span>
-        <div className="sport-widget-actions">
-          <button className="sport-refresh" onClick={load} title="Refresh">↻</button>
-          <button className="sport-hide" onClick={() => onHide(leagueKey)} title="Hide">✕</button>
+    <section className="widget sport-widget">
+      <div className="widget-header">
+        <div className="widget-title">{LEAGUE_LABELS[leagueKey]}</div>
+        <div className="widget-action">
+          <button className="icon-btn" onClick={load} title="Refresh" aria-label="Refresh"><Icon name="refresh" size={15} /></button>
+          <button className="icon-btn" onClick={() => onHide(leagueKey)} title="Hide" aria-label="Hide"><Icon name="close" size={15} /></button>
         </div>
       </div>
-      <div className="sport-widget-body">
+      <div className="widget-body sport-widget-body">
         {bodyContent()}
       </div>
-    </div>
+    </section>
   )
 }
 
+const HIDDEN_KEY = 'sports-hidden'
+
+function readHidden() {
+  try { return JSON.parse(localStorage.getItem(HIDDEN_KEY)) || [] } catch { return [] }
+}
+
+// One card per league in a responsive grid. Leagues you hide stay hidden
+// on this screen and can be brought back from the header.
 export default function SportsDashboard() {
-  const [layout, setLayout] = useState(() => {
-    const saved = localStorage.getItem('sports-layout')
-    return saved ? JSON.parse(saved) : DEFAULT_LAYOUT
-  })
+  const [hidden, setHidden] = useState(readHidden)
 
-  const [hidden, setHidden] = useState(() => {
-    const saved = localStorage.getItem('sports-hidden')
-    return saved ? JSON.parse(saved) : []
-  })
-
-  function onLayoutChange(newLayout) {
-    setLayout(newLayout)
-    localStorage.setItem('sports-layout', JSON.stringify(newLayout))
-  }
-
-  function hideLeague(key) {
-    const next = [...hidden, key]
+  function save(next) {
     setHidden(next)
-    localStorage.setItem('sports-hidden', JSON.stringify(next))
-  }
-
-  function showLeague(key) {
-    const next = hidden.filter(k => k !== key)
-    setHidden(next)
-    localStorage.setItem('sports-hidden', JSON.stringify(next))
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(next))
   }
 
   const visibleKeys = Object.keys(LEAGUE_LABELS).filter(k => !hidden.includes(k))
-  const visibleLayout = layout.filter(l => visibleKeys.includes(l.i))
 
   return (
-    <div className="sports-dashboard">
-      <div className="sports-header">
-        <h2>Sports</h2>
-        <div className="sports-header-actions">
-          {hidden.length > 0 && (
-            <div className="hidden-leagues">
-              {hidden.map(key => (
-                <button key={key} className="btn-show-league" onClick={() => showLeague(key)}>
-                  + {LEAGUE_LABELS[key]}
-                </button>
-              ))}
-            </div>
-          )}
-          <button
-            className="btn-reset-layout"
-            onClick={() => {
-              setLayout(DEFAULT_LAYOUT)
-              setHidden([])
-              localStorage.removeItem('sports-layout')
-              localStorage.removeItem('sports-hidden')
-            }}
-          >
-            Reset
-          </button>
+    <div className="page-wrap">
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">Sports</h1>
+          <p className="page-sub">Today's games and what's next for your teams.</p>
         </div>
-      </div>
-      <GridLayout
-        layout={visibleLayout}
-        cols={12}
-        rowHeight={30}
-        width={window.innerWidth - 64}
-        onLayoutChange={onLayoutChange}
-        draggableHandle=".sport-widget-header"
-        margin={[10, 10]}
-        compactType="vertical"
-      >
-        {visibleKeys.map(key => (
-          <div key={key} style={{ overflow: 'hidden' }}>
-            <SportWidget leagueKey={key} onHide={hideLeague} />
+        {hidden.length > 0 && (
+          <div className="pill-row">
+            {hidden.map(key => (
+              <button key={key} className="pill" onClick={() => save(hidden.filter(k => k !== key))}>
+                <Icon name="plus" size={13} /> {LEAGUE_LABELS[key]}
+              </button>
+            ))}
+            <button className="btn btn-ghost btn-sm" onClick={() => save([])}>Show all</button>
           </div>
+        )}
+      </header>
+      <div className="sports-grid">
+        {visibleKeys.map(key => (
+          <SportWidget key={key} leagueKey={key} onHide={k => save([...hidden, k])} />
         ))}
-      </GridLayout>
+      </div>
     </div>
   )
 }

@@ -5,6 +5,8 @@ import {
   toggleLight, setBrightness, togglePlug,
   triggerScene,
 } from '../lib/ha'
+import { sceneIcon } from '../lib/iconMap'
+import Icon from '../components/ui/Icon'
 
 // ── Thermostat ──
 function Thermostat() {
@@ -31,15 +33,15 @@ function Thermostat() {
     await setClimateMode(mode)
   }
 
-  if (!climate) return <div className="ha-card"><div className="ha-loading">Loading...</div></div>
+  if (!climate) return <div className="widget ha-card"><div className="empty">Loading…</div></div>
 
   const modes = ['heat', 'cool', 'auto', 'off']
 
   return (
-    <div className="ha-card ha-thermostat">
-      <div className="ha-card-header">
-        <span className="ha-card-title">Thermostat</span>
-        {!isReady() && <span className="ha-mock-badge">Mock</span>}
+    <div className="widget ha-card ha-thermostat">
+      <div className="widget-header">
+        <span className="widget-title"><span className="widget-icon"><Icon name="thermo" size={16} /></span>Thermostat</span>
+        {!isReady() && <span className="badge">Sample data</span>}
       </div>
       <div className="ha-thermo-body">
         <div className="ha-thermo-current">
@@ -47,9 +49,9 @@ function Thermostat() {
           <span className="ha-thermo-current-lbl">Current</span>
         </div>
         <div className="ha-thermo-target">
-          <button className="ha-thermo-btn" onClick={() => adjustTemp(1)}>+</button>
+          <button className="ha-thermo-btn" onClick={() => adjustTemp(1)} aria-label="Warmer"><Icon name="plus" size={18} /></button>
           <div className="ha-thermo-target-num">{climate.target}&deg;</div>
-          <button className="ha-thermo-btn" onClick={() => adjustTemp(-1)}>−</button>
+          <button className="ha-thermo-btn" onClick={() => adjustTemp(-1)} aria-label="Cooler"><Icon name="minus" size={18} /></button>
         </div>
         <div className="ha-thermo-meta">
           <span>{climate.humidity}% humidity</span>
@@ -82,9 +84,9 @@ function Scenes() {
   }
 
   return (
-    <div className="ha-card">
-      <div className="ha-card-header">
-        <span className="ha-card-title">Scenes</span>
+    <div className="widget ha-card">
+      <div className="widget-header">
+        <span className="widget-title"><span className="widget-icon"><Icon name="sunrise" size={16} /></span>Scenes</span>
       </div>
       <div className="ha-scenes">
         {scenes.map(s => (
@@ -93,7 +95,7 @@ function Scenes() {
             className={`ha-scene-btn ${active === s.id ? 'active' : ''}`}
             onClick={() => trigger(s)}
           >
-            <span className="ha-scene-icon">{s.icon}</span>
+            <span className="ha-scene-icon"><Icon name={sceneIcon(s.id)} size={22} /></span>
             <span className="ha-scene-label">{s.label}</span>
           </button>
         ))}
@@ -108,6 +110,7 @@ function LightControl({ light, onToggle, onBrightness }) {
     <div className={`ha-device ${light.on ? 'on' : ''}`}>
       <div className="ha-device-row">
         <span className="ha-device-label">
+          <Icon name="bulb" size={16} className="ha-device-icon" />
           {light.label}
           {light.missing && <span className="ha-mock-badge" title={light.id}> not in HA</span>}
         </span>
@@ -138,6 +141,7 @@ function PlugControl({ plug, onToggle }) {
     <div className={`ha-device ${plug.on ? 'on' : ''}`}>
       <div className="ha-device-row">
         <span className="ha-device-label">
+          <Icon name="plug" size={16} className="ha-device-icon" />
           {plug.label}
           {plug.missing && <span className="ha-mock-badge" title={plug.id}> not in HA</span>}
         </span>
@@ -181,9 +185,9 @@ function RoomCard({ room }) {
   }
 
   return (
-    <div className="ha-card">
-      <div className="ha-card-header">
-        <span className="ha-card-title">{room.label}</span>
+    <div className="widget ha-card">
+      <div className="widget-header">
+        <span className="widget-title">{room.label}</span>
         <button
           className={`ha-all-toggle ${anyOn ? 'on' : ''}`}
           onClick={toggleAll}
@@ -241,9 +245,12 @@ export default function HomeAssistant() {
   }, [])
 
   return (
-    <div className="ha-page">
-      <div className="ha-page-header">
-        <h2>Home</h2>
+    <div className="page-wrap">
+      <header className="page-header page-header-stack">
+        <div>
+          <h1 className="page-title">Controls</h1>
+          <p className="page-sub">Thermostat, scenes and every light in the house.</p>
+        </div>
         {status === 'mock' && (
           <div className="ha-offline-banner">
             Running on sample data. Add your Home Assistant URL and token in Settings to go live.
@@ -254,7 +261,7 @@ export default function HomeAssistant() {
             Can't reach Home Assistant. Check the URL and token in Settings.
           </div>
         )}
-      </div>
+      </header>
 
       <div className="ha-top-row">
         <Thermostat />
