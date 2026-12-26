@@ -42,7 +42,7 @@ export default function Nav({ view, setView, editMode, setEditMode }) {
             onClick={() => setEditMode(e => !e)}
           >
             <Icon name={editMode ? 'lock' : 'pencil'} size={15} />
-            <span>{editMode ? 'Done' : 'Edit'}</span>
+            <span>{editMode ? 'Done' : 'Edit layout'}</span>
           </button>
         )}
         <span className={`sync ${syncState}`} title={`Sync: ${SYNC_LABEL[syncState] || syncState}`}>

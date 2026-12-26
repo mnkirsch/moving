@@ -281,9 +281,6 @@ img { display: block; }
   max-width: 1680px; margin: 0 auto;
   padding: var(--dash-pad, 28px);
 }
-.dashboard .react-grid-item { transition: transform var(--t-med) var(--ease-out), width var(--t-med), height var(--t-med); }
-.dashboard .react-grid-item.react-draggable-dragging,
-.dashboard .react-grid-item.resizing { transition: none; z-index: 10; }
 .dashboard .react-grid-item.react-grid-placeholder {
   background: var(--accent-soft) !important;
   border: 1px dashed var(--accent-line);
@@ -296,15 +293,20 @@ img { display: block; }
   width: 8px !important; height: 8px !important;
 }
 
-/* Widgets fade up in a short cascade when the dashboard opens. */
-.dashboard .react-grid-item { animation: rise 520ms var(--ease-out) both; }
-.dashboard .react-grid-item:nth-child(2) { animation-delay: 40ms; }
-.dashboard .react-grid-item:nth-child(3) { animation-delay: 80ms; }
-.dashboard .react-grid-item:nth-child(4) { animation-delay: 120ms; }
-.dashboard .react-grid-item:nth-child(5) { animation-delay: 160ms; }
-.dashboard .react-grid-item:nth-child(6) { animation-delay: 200ms; }
-.dashboard .react-grid-item:nth-child(7) { animation-delay: 240ms; }
-.dashboard .react-grid-item:nth-child(8) { animation-delay: 280ms; }
+/* Widgets fade up in a short cascade when the dashboard opens. The grid
+   places each tile with an inline transform, so the animation runs on the
+   tile's inner cell; animating the tile itself would override its position
+   and pin every tile in place. */
+.dashboard .react-grid-item > .cell { animation: rise 520ms var(--ease-out) both; }
+.dashboard .react-grid-item:nth-child(2) > .cell { animation-delay: 40ms; }
+.dashboard .react-grid-item:nth-child(3) > .cell { animation-delay: 80ms; }
+.dashboard .react-grid-item:nth-child(4) > .cell { animation-delay: 120ms; }
+.dashboard .react-grid-item:nth-child(5) > .cell { animation-delay: 160ms; }
+.dashboard .react-grid-item:nth-child(6) > .cell { animation-delay: 200ms; }
+.dashboard .react-grid-item:nth-child(7) > .cell { animation-delay: 240ms; }
+.dashboard .react-grid-item:nth-child(8) > .cell { animation-delay: 280ms; }
+.dashboard .react-grid-item.react-draggable-dragging > .cell,
+.dashboard .react-grid-item.resizing > .cell { animation: none; }
 
 .cell { position: relative; height: 100%; }
 .cell.editing > .widget { border-color: var(--accent-line); border-style: dashed; }
